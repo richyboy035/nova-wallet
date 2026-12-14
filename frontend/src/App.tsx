@@ -1,0 +1,97 @@
+import { useMemo, useState } from "react";
+import {
+  ArrowDownLeft, ArrowUpRight, Bell, ChevronDown, CircleHelp, Copy,
+  CreditCard, ExternalLink, Eye, EyeOff, LayoutDashboard, LogOut,
+  Menu, MoreHorizontal, Plus, Search, Settings, ShieldCheck, Sparkles,
+  Wallet, X, Zap,
+} from "lucide-react";
+
+const demoAssets = [
+  { symbol: "ETH", name: "Ethereum", amount: "1.2845", value: "$3,842.61", change: "+4.28%", tone: "violet", mark: "Ξ" },
+  { symbol: "USDC", name: "USD Coin", amount: "820.00", value: "$820.00", change: "+0.01%", tone: "blue", mark: "$" },
+  { symbol: "MATIC", name: "Polygon", amount: "245.80", value: "$186.44", change: "-1.24%", tone: "purple", mark: "⬡" },
+];
+
+const activity = [
+  { title: "Received ETH", detail: "From 0x84…a921 · Today, 10:42 AM", amount: "+0.245 ETH", value: "+$732.50", incoming: true, icon: ArrowDownLeft },
+  { title: "Sent USDC", detail: "To 0x29…f108 · Yesterday", amount: "-120 USDC", value: "-$120.00", incoming: false, icon: ArrowUpRight },
+  { title: "Received ETH", detail: "From 0x71…c4d2 · Dec 10, 2026", amount: "+0.08 ETH", value: "+$239.80", incoming: true, icon: ArrowDownLeft },
+];
+
+function App() {
+  const [balanceVisible, setBalanceVisible] = useState(true);
+  const [activeNav, setActiveNav] = useState("Overview");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [notice, setNotice] = useState("Demo preview · Connect a wallet to see live blockchain data");
+  const total = useMemo(() => "$4,849.05", []);
+
+  const copyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText("0x71C7...9A42");
+      setNotice("Demo address copied. Connect a wallet to copy your real address.");
+    } catch {
+      setNotice("Clipboard unavailable in this browser.");
+    }
+  };
+
+  return (
+    <div className="app-shell">
+      <aside className={`sidebar ${menuOpen ? "sidebar-open" : ""}`}>
+        <div className="brand"><div className="brand-mark"><Zap size={19} fill="currentColor" /></div><span>nova<span className="brand-light">wallet</span></span><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label="Close menu"><X size={18}/></button></div>
+        <div className="workspace-label">WORKSPACE</div>
+        <nav className="nav-list" aria-label="Main navigation">
+          {[["Overview", LayoutDashboard], ["My assets", Wallet], ["Activity", Zap]].map(([label, Icon]) => (
+            <button key={label as string} className={`nav-item ${activeNav === label ? "active" : ""}`} onClick={() => { setActiveNav(label as string); setMenuOpen(false); }}>
+              <Icon size={18}/><span>{label as string}</span>{label === "Activity" && <span className="nav-count">3</span>}
+            </button>
+          ))}
+        </nav>
+        <div className="workspace-label tools-label">PREFERENCES</div>
+        <nav className="nav-list">
+          <button className={`nav-item ${activeNav === "Settings" ? "active" : ""}`} onClick={() => setActiveNav("Settings")}><Settings size={18}/><span>Settings</span></button>
+          <button className={`nav-item ${activeNav === "Help center" ? "active" : ""}`} onClick={() => setActiveNav("Help center")}><CircleHelp size={18}/><span>Help center</span></button>
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="security-card"><div className="security-icon"><ShieldCheck size={18}/></div><strong>Your keys, your control</strong><p>NovaWallet never stores your private keys.</p><a href="#security" onClick={(e) => { e.preventDefault(); setNotice("Security first: keys stay in your connected wallet provider."); }}>Learn about security <ExternalLink size={12}/></a></div>
+          <button className="profile-row"><div className="avatar">R</div><div className="profile-copy"><strong>Richard's wallet</strong><span>Personal workspace</span></div><MoreHorizontal size={18}/></button>
+        </div>
+      </aside>
+
+      {menuOpen && <button className="mobile-scrim" onClick={() => setMenuOpen(false)} aria-label="Close navigation"/>}
+      <main className="main-area">
+        <header className="topbar">
+          <div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setMenuOpen(true)} aria-label="Open menu"><Menu size={20}/></button><div className="breadcrumb">Workspace <span>/</span> <strong>{activeNav}</strong></div></div>
+          <div className="topbar-actions"><div className="network-pill"><span className="network-dot"/><span>Sepolia testnet</span><ChevronDown size={14}/></div><button className="icon-button notification" aria-label="Notifications" onClick={() => setNotice("You're all caught up.")}><Bell size={18}/><i/></button><button className="connect-button" onClick={() => setNotice("Wallet connection is coming in the next milestone. No wallet is connected in this demo.")}><Wallet size={16}/> Connect wallet</button></div>
+        </header>
+
+        <div className="content-wrap">
+          <div className="welcome-row"><div><div className="eyebrow"><Sparkles size={13}/> YOUR WEB3, IN FOCUS</div><h1>Good afternoon, Richard <span>✦</span></h1><p className="subheading">Here's what's happening with your portfolio today.</p></div><button className="date-button">December 14, 2026 <ChevronDown size={14}/></button></div>
+          <div className="demo-banner"><span className="demo-pulse"/><span>{notice}</span><button onClick={() => setNotice("Demo preview · Connect a wallet to see live blockchain data")} aria-label="Dismiss notice"><X size={14}/></button></div>
+
+          <section className="overview-grid">
+            <div className="balance-card">
+              <div className="balance-card-top"><span className="card-label">TOTAL PORTFOLIO VALUE <span className="info-dot">i</span></span><button className="visibility-button" onClick={() => setBalanceVisible(!balanceVisible)} aria-label="Toggle balance visibility">{balanceVisible ? <Eye size={17}/> : <EyeOff size={17}/>}</button></div>
+              <div className="balance-value">{balanceVisible ? total : "••••••••" }<span>USD</span></div>
+              <div className="balance-change"><span className="change-positive">↗ 3.42%</span><span>+$160.24 this week</span></div>
+              <div className="chart-wrap"><div className="chart-grid"><i/><i/><i/></div><svg viewBox="0 0 720 130" preserveAspectRatio="none" role="img" aria-label="Illustrative portfolio trend chart"><defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#9b82ff" stopOpacity=".28"/><stop offset="100%" stopColor="#9b82ff" stopOpacity="0"/></linearGradient></defs><path d="M0 100 C35 96 42 80 75 86 S125 75 150 83 S195 56 225 68 S270 49 300 62 S340 36 370 50 S415 40 445 54 S485 25 520 39 S555 22 585 34 S630 13 660 25 S690 11 720 8 L720 130 L0 130Z" fill="url(#chartFill)"/><path d="M0 100 C35 96 42 80 75 86 S125 75 150 83 S195 56 225 68 S270 49 300 62 S340 36 370 50 S415 40 445 54 S485 25 520 39 S555 22 585 34 S630 13 660 25 S690 11 720 8" fill="none" stroke="#a58cff" strokeWidth="2.5" vectorEffect="non-scaling-stroke"/></svg></div>
+              <div className="chart-labels"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+              <div className="balance-footer"><span>Portfolio performance</span><div className="period-tabs"><button>1D</button><button>1W</button><button className="selected">1M</button><button>1Y</button><button>ALL</button></div></div>
+            </div>
+            <div className="quick-card"><div className="quick-heading"><div><span className="card-label">QUICK ACTIONS</span><h3>Make a move</h3></div><div className="quick-spark"><Zap size={17}/></div></div><div className="quick-actions"><button onClick={() => setNotice("Send flow will be enabled after wallet connection is implemented.")}><span className="action-icon send"><ArrowUpRight size={19}/></span><span><strong>Send</strong><small>Transfer crypto</small></span></button><button onClick={() => setNotice("Receive flow will show your connected public address.")}><span className="action-icon receive"><ArrowDownLeft size={19}/></span><span><strong>Receive</strong><small>Get crypto</small></span></button><button onClick={() => setNotice("Buy crypto is outside the current testnet MVP.")}><span className="action-icon buy"><Plus size={19}/></span><span><strong>Buy</strong><small>Add funds</small></span></button><button onClick={() => setNotice("Swap is planned for a future release; no swaps are available in this demo.")}><span className="action-icon swap"><CreditCard size={19}/></span><span><strong>Swap</strong><small>Exchange tokens</small></span></button></div><div className="quick-note"><ShieldCheck size={14}/> Every transaction requires your approval.</div></div>
+          </section>
+
+          <section className="section-block"><div className="section-heading"><div><span className="card-label">YOUR PORTFOLIO</span><h2>My assets <span className="asset-count">03</span></h2></div><button className="text-button" onClick={() => setActiveNav("My assets")}>View all assets <ArrowUpRight size={15}/></button></div>
+            <div className="assets-table"><div className="asset-table-head"><span>ASSET</span><span>PRICE</span><span>24H CHANGE</span><span>YOUR BALANCE</span><span>VALUE</span><span/></div>
+              {demoAssets.map((asset) => <div className="asset-row" key={asset.symbol}><div className="asset-name"><div className={`coin-icon ${asset.tone}`}>{asset.mark}</div><div><strong>{asset.name}</strong><small>{asset.symbol}</small></div></div><strong className="asset-price">{asset.symbol === "ETH" ? "$2,992.50" : asset.symbol === "USDC" ? "$1.00" : "$0.76"}</strong><span className={asset.change.startsWith("+") ? "positive" : "negative"}>{asset.change}</span><strong className="asset-amount">{balanceVisible ? asset.amount : "••••" } <small>{asset.symbol}</small></strong><strong className="asset-value">{balanceVisible ? asset.value : "••••••"}</strong><button className="row-more" aria-label={`More about ${asset.name}`} onClick={() => setNotice(`${asset.name} details are illustrative until a wallet is connected.`)}><MoreHorizontal size={18}/></button></div>)}
+            </div><div className="mobile-asset-list">{demoAssets.map((asset) => <div className="mobile-asset" key={asset.symbol}><div className="asset-name"><div className={`coin-icon ${asset.tone}`}>{asset.mark}</div><div><strong>{asset.name}</strong><small>{asset.symbol}</small></div></div><div className="mobile-asset-value"><strong>{balanceVisible ? asset.value : "••••••"}</strong><small>{asset.change}</small></div></div>)}</div>
+          </section>
+
+          <section className="section-block activity-block"><div className="section-heading"><div><span className="card-label">LATEST MOVEMENT</span><h2>Recent activity</h2></div><button className="text-button" onClick={() => setActiveNav("Activity")}>View activity <ArrowUpRight size={15}/></button></div><div className="activity-list">{activity.map((item, index) => <div className="activity-row" key={index}><div className={`activity-icon ${item.incoming ? "incoming" : "outgoing"}`}><item.icon size={17}/></div><div className="activity-title"><strong>{item.title}</strong><small>{item.detail}</small></div><div className="activity-amount"><strong className={item.incoming ? "positive" : ""}>{item.amount}</strong><small>{item.value}</small></div><span className="confirmed"><span/> Confirmed</span><button className="row-more" aria-label="Activity details" onClick={() => setNotice("Sample activity only — connect a wallet for your real transaction history.")}><ExternalLink size={15}/></button></div>)}</div></section>
+          <footer className="footer"><span>© 2026 NovaWallet. Built for the decentralized future.</span><div><span><i className="footer-dot"/> All systems operational</span><a href="#security" onClick={(e) => { e.preventDefault(); setNotice("NovaWallet is a non-custodial demo. Always verify transactions in your wallet."); }}>Security first</a></div></footer>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export default App;
