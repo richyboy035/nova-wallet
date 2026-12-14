@@ -54,50 +54,59 @@ export async function loadWalletAssets(address: string, signal: AbortSignal): Pr
 }
 
 export async function loadWalletActivity(address: string, signal: AbortSignal): Promise<WalletActivity[]> {
-  const results = await Promise.all([
-    request<{ items?: Transaction[] }>("/addresses/" + address + "/transactions", signal),
-    request<{ items?: TokenTransfer[] }>("/addresses/" + address + "/token-transfers?type=ERC-20", signal),
-  ]);
   const wallet = address.toLowerCase();
   const rows = new Map<string, WalletActivity>();
 
-  for (const tx of results[0].items || []) {
-    if (!tx.hash) continue;
-    const from = tx.from?.hash || "";
-    const to = tx.to?.hash || "";
-    const incoming = to.toLowerCase() === wallet && from.toLowerCase() !== wallet;
-    const outgoing = from.toLowerCase() === wallet;
-    rows.set(tx.hash, {
-      hash: tx.hash,
-      title: incoming ? "Received ETH" : outgoing ? "Sent ETH" : "Contract interaction",
-      detail: (incoming ? "From " + shortAddress(from) : outgoing ? "To " + shortAddress(to) : "With " + shortAddress(to)),
-      amount: (incoming ? "+" : outgoing ? "−" : "") + amount(tx.value || "0", 18) + " ETH",
-      incoming,
-      timestamp: timestamp(tx.timestamp),
-      status: tx.status === "error" ? "failed" : tx.status === "pending" ? "pending" : "success",
-    });
+  // Keep native transaction history independent from ERC-20 indexing. A token API
+  // hiccup must never hide ETH transfers from the activity feed.
+  const [nativeResult, tokenResult] = await Promise.allSettled([
+    request<{ items?: Transaction[] }>("/addresses/" + address + "/transactions", signal),
+    request<{ items?: TokenTransfer[] }>("/addresses/" + address + "/token-transfers?type=ERC-20", signal),
+  ]);
+
+  if (nativeResult.status === "fulfilled") {
+    for (const tx of nativeResult.value.items || []) {
+      if (!tx.hash) continue;
+      const from = tx.from?.hash || "";
+      const to = tx.to?.hash || "";
+      const incoming = to.toLowerCase() === wallet && from.toLowerCase() !== wallet;
+      const outgoing = from.toLowerCase() === wallet;
+      rows.set(tx.hash, {
+        hash: tx.hash,
+        title: incoming ? "Received ETH" : outgoing ? "Sent ETH" : "Contract interaction",
+        detail: incoming ? "From " + shortAddress(from) : outgoing ? "To " + shortAddress(to) : "With " + shortAddress(to),
+        amount: (incoming ? "+" : outgoing ? "−" : "") + amount(tx.value || "0", 18) + " ETH",
+        incoming,
+        timestamp: timestamp(tx.timestamp),
+        status: tx.status === "error" ? "failed" : tx.status === "pending" ? "pending" : "success",
+      });
+    }
+  } else if (!signal.aborted) {
+    throw nativeResult.reason instanceof Error ? nativeResult.reason : new Error("Could not load native Sepolia transactions.");
   }
 
-  for (const transfer of results[1].items || []) {
-    const hash = transfer.transaction_hash;
-    if (!hash) continue;
-    const from = transfer.from?.hash || "";
-    const to = transfer.to?.hash || "";
-    const incoming = to.toLowerCase() === wallet && from.toLowerCase() !== wallet;
-    const symbol = transfer.total?.token?.symbol || "TOKEN";
-    const decimals = Number(transfer.total?.token?.decimals ?? 18);
-    rows.set(hash, {
-      hash,
-      title: (incoming ? "Received " : "Sent ") + symbol,
-      detail: (incoming ? "From " + shortAddress(from) : "To " + shortAddress(to)),
-      amount: (incoming ? "+" : "−") + amount(transfer.total?.value || "0", Number.isFinite(decimals) ? decimals : 18) + " " + symbol,
-      incoming,
-      timestamp: timestamp(transfer.timestamp),
-      status: "success",
-    });
+  if (tokenResult.status === "fulfilled") {
+    for (const transfer of tokenResult.value.items || []) {
+      const hash = transfer.transaction_hash;
+      if (!hash) continue;
+      const from = transfer.from?.hash || "";
+      const to = transfer.to?.hash || "";
+      const incoming = to.toLowerCase() === wallet && from.toLowerCase() !== wallet;
+      const symbol = transfer.total?.token?.symbol || "TOKEN";
+      const decimals = Number(transfer.total?.token?.decimals ?? 18);
+      rows.set(hash + ":" + symbol, {
+        hash,
+        title: (incoming ? "Received " : "Sent ") + symbol,
+        detail: incoming ? "From " + shortAddress(from) : "To " + shortAddress(to),
+        amount: (incoming ? "+" : "−") + amount(transfer.total?.value || "0", Number.isFinite(decimals) ? decimals : 18) + " " + symbol,
+        incoming,
+        timestamp: timestamp(transfer.timestamp),
+        status: "success",
+      });
+    }
   }
 
-  return [...rows.values()].sort((a, b) => b.timestamp - a.timestamp).slice(0, 12);
+  return [...rows.values()].sort((a, b) => b.timestamp - a.timestamp).slice(0, 20);
 }
 
 export function formatActivityDate(value: number): string {
