@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ComponentType } from "react";
 import {
   ArrowDownLeft, ArrowUpRight, Bell, ChevronDown, CircleHelp, Copy,
   CreditCard, ExternalLink, Eye, EyeOff, LayoutDashboard, LogOut,
@@ -12,7 +12,7 @@ const demoAssets = [
   { symbol: "MATIC", name: "Polygon", amount: "245.80", value: "$186.44", change: "-1.24%", tone: "purple", mark: "⬡" },
 ];
 
-const activity = [
+const primaryNav: { label: string; Icon: ComponentType<{ size?: number }> }[] = [\n  { label: "Overview", Icon: LayoutDashboard },\n  { label: "My assets", Icon: Wallet },\n  { label: "Activity", Icon: Zap },\n];\n\nconst activity = [
   { title: "Received ETH", detail: "From 0x84…a921 · Today, 10:42 AM", amount: "+0.245 ETH", value: "+$732.50", incoming: true, icon: ArrowDownLeft },
   { title: "Sent USDC", detail: "To 0x29…f108 · Yesterday", amount: "-120 USDC", value: "-$120.00", incoming: false, icon: ArrowUpRight },
   { title: "Received ETH", detail: "From 0x71…c4d2 · Dec 10, 2026", amount: "+0.08 ETH", value: "+$239.80", incoming: true, icon: ArrowDownLeft },
@@ -40,9 +40,9 @@ function App() {
         <div className="brand"><div className="brand-mark"><Zap size={19} fill="currentColor" /></div><span>nova<span className="brand-light">wallet</span></span><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label="Close menu"><X size={18}/></button></div>
         <div className="workspace-label">WORKSPACE</div>
         <nav className="nav-list" aria-label="Main navigation">
-          {[["Overview", LayoutDashboard], ["My assets", Wallet], ["Activity", Zap]].map(([label, Icon]) => (
-            <button key={label as string} className={`nav-item ${activeNav === label ? "active" : ""}`} onClick={() => { setActiveNav(label as string); setMenuOpen(false); }}>
-              <Icon size={18}/><span>{label as string}</span>{label === "Activity" && <span className="nav-count">3</span>}
+          {primaryNav.map(({ label, Icon }) => (
+            <button key={label} className={`nav-item ${activeNav === label ? "active" : ""}`} onClick={() => { setActiveNav(label); setMenuOpen(false); }}>
+              <Icon size={18}/><span>{label}</span>{label === "Activity" && <span className="nav-count">3</span>}
             </button>
           ))}
         </nav>
