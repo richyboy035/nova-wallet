@@ -17,6 +17,8 @@ const primaryNav: { label: string; Icon: LucideIcon }[] = [
 ];
 
 function App() {
+  const [showSplash, setShowSplash] = useState(true);
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signup");
   const [balanceVisible, setBalanceVisible] = useState(true);
   const [activeNav, setActiveNav] = useState("Overview");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -38,6 +40,11 @@ function App() {
   const [estimatedNetworkFee, setEstimatedNetworkFee] = useState("");
   const [isReviewingSend, setIsReviewingSend] = useState(false);
   const { address, isConnected } = useAccount();
+  useEffect(() => {
+    const splashTimer = window.setTimeout(() => setShowSplash(false), 1250);
+    return () => window.clearTimeout(splashTimer);
+  }, []);
+
   const { connectAsync, connectors, isPending: isConnecting } = useConnect();
   const { disconnect } = useDisconnect();
   const { sendTransaction, data: transactionHash, isPending: isSending, error: sendError } = useSendTransaction();
@@ -202,6 +209,61 @@ function App() {
       setNotice("Clipboard unavailable in this browser.");
     }
   };
+
+  if (!isConnected) {
+    return (
+      <main className="auth-shell">
+        {showSplash ? (
+          <section className="splash-screen" aria-label="NovaWallet loading">
+            <div className="splash-orbit splash-orbit-one" />
+            <div className="splash-orbit splash-orbit-two" />
+            <div className="splash-brand-mark"><Zap size={34} fill="currentColor" /></div>
+            <div className="splash-wordmark">nova<span>wallet</span></div>
+            <p>YOUR WEB3, IN FOCUS</p>
+            <div className="splash-loader"><span /></div>
+          </section>
+        ) : (
+          <section className="auth-layout">
+            <div className="auth-story">
+              <div className="auth-brand"><span className="auth-brand-mark"><Zap size={20} fill="currentColor" /></span><span>nova<span>wallet</span></span></div>
+              <div className="auth-story-copy">
+                <span className="auth-kicker"><i /> THE NEXT CHAPTER OF YOUR WEB3</span>
+                <h1>Your assets.<br /><em>Your control.</em></h1>
+                <p>A clearer way to view your wallet, follow your activity and move with confidence.</p>
+                <div className="auth-proof"><span><ShieldCheck size={16}/> Non-custodial by design</span><span><Zap size={15}/> Built for Ethereum</span></div>
+              </div>
+              <span className="auth-legal">CONNECT SECURELY. STAY IN CONTROL.</span>
+            </div>
+            <div className="auth-panel-wrap">
+              <div className="auth-panel">
+                <div className="auth-mobile-brand"><span className="auth-brand-mark"><Zap size={18} fill="currentColor" /></span><span>nova<span>wallet</span></span></div>
+                <div className="auth-heading">
+                  <span className="auth-kicker">WELCOME TO NOVAWALLET</span>
+                  <h2>{authMode === "signup" ? "Start with your wallet" : "Welcome back"}</h2>
+                  <p>{authMode === "signup" ? "Create your NovaWallet experience by securely connecting a wallet you already own." : "Connect your wallet to securely access your assets and activity."}</p>
+                </div>
+                <div className="auth-tabs" role="tablist" aria-label="Account access">
+                  <button role="tab" aria-selected={authMode === "signup"} className={authMode === "signup" ? "active" : ""} onClick={() => setAuthMode("signup")}>Create account</button>
+                  <button role="tab" aria-selected={authMode === "signin"} className={authMode === "signin" ? "active" : ""} onClick={() => setAuthMode("signin")}>Log in</button>
+                </div>
+                <div className="auth-wallet-icon"><Wallet size={22}/></div>
+                <h3>{authMode === "signup" ? "Connect an existing wallet" : "Sign in with your wallet"}</h3>
+                <p className="auth-wallet-copy">Your wallet provider handles approval and keeps your private keys on your device. NovaWallet never asks for your recovery phrase.</p>
+                <button className="auth-connect-button" onClick={() => void connectWallet()} disabled={isConnecting}>
+                  <span className="metamask-mark">M</span>{isConnecting ? "Waiting for wallet…" : "Continue with browser wallet"}<ArrowUpRight size={17}/>
+                </button>
+                <div className="auth-divider"><span>SECURE WALLET ACCESS</span></div>
+                <div className="auth-security-note"><ShieldCheck size={17}/><span><strong>You stay in control</strong>Transactions are reviewed and approved in your connected wallet.</span></div>
+                {notice && notice !== "Connect a wallet to view live Sepolia balances and on-chain activity" && <p className="auth-notice" role="status">{notice}</p>}
+                <p className="auth-switch">{authMode === "signup" ? "Already have a wallet?" : "New to NovaWallet?"} <button onClick={() => setAuthMode(authMode === "signup" ? "signin" : "signup")}>{authMode === "signup" ? "Log in" : "Create account"}</button></p>
+                <p className="auth-network"><span/> Ethereum Sepolia testnet · Demo environment</p>
+              </div>
+            </div>
+          </section>
+        )}
+      </main>
+    );
+  }
 
   return (
     <div className="app-shell">
