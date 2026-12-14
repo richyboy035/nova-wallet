@@ -14,7 +14,13 @@ const demoAssets = [
   { symbol: "MATIC", name: "Polygon", amount: "245.80", value: "$186.44", change: "-1.24%", tone: "purple", mark: "⬡" },
 ];
 
-const primaryNav: { label: string; Icon: ComponentType<{ size?: number }> }[] = [\n  { label: "Overview", Icon: LayoutDashboard },\n  { label: "My assets", Icon: Wallet },\n  { label: "Activity", Icon: Zap },\n];\n\nconst activity = [
+const primaryNav: { label: string; Icon: ComponentType<{ size?: number }> }[] = [
+  { label: "Overview", Icon: LayoutDashboard },
+  { label: "My assets", Icon: Wallet },
+  { label: "Activity", Icon: Zap },
+];
+
+const activity = [
   { title: "Received ETH", detail: "From 0x84…a921 · Today, 10:42 AM", amount: "+0.245 ETH", value: "+$732.50", incoming: true, icon: ArrowDownLeft },
   { title: "Sent USDC", detail: "To 0x29…f108 · Yesterday", amount: "-120 USDC", value: "-$120.00", incoming: false, icon: ArrowUpRight },
   { title: "Received ETH", detail: "From 0x71…c4d2 · Dec 10, 2026", amount: "+0.08 ETH", value: "+$239.80", incoming: true, icon: ArrowDownLeft },
