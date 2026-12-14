@@ -6,7 +6,14 @@ const API = SEPOLIA_EXPLORER + "/api/v2";
 type Address = { hash?: string } | null;
 type TokenBalance = { token?: { address_hash?: string; name?: string; symbol?: string; decimals?: string | number; type?: string }; value?: string };
 type Transaction = { hash?: string; from?: Address; to?: Address; value?: string; timestamp?: string; status?: string };
-type TokenTransfer = { transaction_hash?: string; from?: Address; to?: Address; total?: { value?: string; token?: { symbol?: string; decimals?: string | number } }; timestamp?: string };
+type TokenTransfer = {
+  transaction_hash?: string;
+  from?: Address;
+  to?: Address;
+  token?: { name?: string; symbol?: string; decimals?: string | number };
+  total?: { value?: string; decimals?: string | number };
+  timestamp?: string;
+};
 
 export type WalletAsset = { symbol: string; name: string; amount: string; contractAddress: string };
 export type WalletActivity = {
@@ -92,8 +99,8 @@ export async function loadWalletActivity(address: string, signal: AbortSignal): 
       const from = transfer.from?.hash || "";
       const to = transfer.to?.hash || "";
       const incoming = to.toLowerCase() === wallet && from.toLowerCase() !== wallet;
-      const symbol = transfer.total?.token?.symbol || "TOKEN";
-      const decimals = Number(transfer.total?.token?.decimals ?? 18);
+      const symbol = transfer.token?.symbol || "TOKEN";
+      const decimals = Number(transfer.token?.decimals ?? transfer.total?.decimals ?? 18);
       rows.set(hash + ":" + symbol, {
         hash,
         title: (incoming ? "Received " : "Sent ") + symbol,
