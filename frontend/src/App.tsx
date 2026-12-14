@@ -1,11 +1,11 @@
-import { useState, type ComponentType } from "react";
+import { useState } from "react";
 import { useAccount, useBalance, useChainId, useConnect, useDisconnect } from "wagmi";
 import { formatEther } from "viem";
 import {
   ArrowDownLeft, ArrowUpRight, Bell, ChevronDown, CircleHelp, Copy,
   CreditCard, ExternalLink, Eye, EyeOff, LayoutDashboard, LogOut,
   Menu, MoreHorizontal, Plus, Search, Settings, ShieldCheck, Sparkles,
-  Wallet, X, Zap,
+  Wallet, X, Zap, type LucideIcon,
 } from "lucide-react";
 
 const demoAssets = [
@@ -14,7 +14,7 @@ const demoAssets = [
   { symbol: "MATIC", name: "Polygon", amount: "245.80", value: "$186.44", change: "-1.24%", tone: "purple", mark: "⬡" },
 ];
 
-const primaryNav: { label: string; Icon: ComponentType<{ size?: number }> }[] = [
+const primaryNav: { label: string; Icon: LucideIcon }[] = [
   { label: "Overview", Icon: LayoutDashboard },
   { label: "My assets", Icon: Wallet },
   { label: "Activity", Icon: Zap },
