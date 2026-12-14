@@ -48,6 +48,14 @@ function App() {
   const amountIsValid = /^\\d+(\\.\\d{1,18})?$/.test(sendAmount) && Number(sendAmount) > 0;
   const canReviewSend = isConnected && chainId === 11155111 && isAddress(recipient) && amountIsValid;
 
+  const openSend = () => { setRecipient(""); setSendAmount(""); setReviewing(false); setActionMode("send"); };
+  const openReceive = () => setActionMode("receive");
+  const confirmSend = () => {
+    if (!canReviewSend) return;
+    sendTransaction({ to: recipient as `0x${string}`, value: parseEther(sendAmount) });
+    setReviewing(false);
+  };
+
   const copyAddress = async () => {
     if (!address) return;
     try {
