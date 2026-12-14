@@ -35,3 +35,21 @@
 .help-card p{flex:1}
 @media(max-width:900px){.help-grid{grid-template-columns:1fr 1fr}.settings-grid{grid-template-columns:1fr}}
 @media(max-width:600px){.help-grid{grid-template-columns:1fr}.settings-card{flex-wrap:wrap}.settings-card .settings-action{margin-left:52px}}
+
+
+.activity-actions{display:flex;align-items:center;gap:16px}
+.activity-actions button:disabled{opacity:.55;cursor:wait}
+.spin{animation:nova-spin .9s linear infinite}
+@keyframes nova-spin{to{transform:rotate(360deg)}}
+.receive-qr{width:204px;height:204px;margin:18px auto 15px;display:grid;place-items:center;background:#fff;border-radius:13px;padding:14px}
+.qr-caption{text-align:center;color:#85899c;font-size:10px;line-height:1.6;margin:12px 0 0}
+.available-balance{font-size:10px;color:#8c90a4;margin:10px 0}
+.detail-list{border:1px solid #34364a;border-radius:10px;background:#0d101b;padding:4px 13px;margin:16px 0}
+.detail-line{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:11px 0;border-top:1px solid #ffffff0d;font-size:10px}
+.detail-line:first-child{border-top:0}
+.detail-line>span{color:#85899c;flex-shrink:0}
+.detail-line strong{font-size:10px;text-align:right}
+.detail-line code{font-size:9px;color:#c5b5ff;max-width:68%;overflow-wrap:anywhere;text-align:right}
+.transaction-modal{max-height:min(88vh,780px);overflow:auto}
+.explorer-primary{text-decoration:none}
+@media(max-width:600px){.activity-actions{gap:8px}.activity-actions .text-button{font-size:9px}.transaction-modal{padding:22px 17px}.detail-line{gap:9px}.detail-line code{max-width:62%}}
