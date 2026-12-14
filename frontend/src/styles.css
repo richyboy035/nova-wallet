@@ -53,3 +53,7 @@
 .transaction-modal{max-height:min(88vh,780px);overflow:auto}
 .explorer-primary{text-decoration:none}
 @media(max-width:600px){.activity-actions{gap:8px}.activity-actions .text-button{font-size:9px}.transaction-modal{padding:22px 17px}.detail-line{gap:9px}.detail-line code{max-width:62%}}
+
+
+.validation-alert{padding:11px 12px;border:1px solid #71404a;background:#301b24;border-radius:8px;color:#ffb3bb;font-size:10px;line-height:1.65}
+.qr-address-label{text-align:center;color:#bcb3dc;font-size:10px;font-weight:700;margin:0 0 10px}
