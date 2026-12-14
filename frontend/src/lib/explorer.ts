@@ -5,7 +5,11 @@ const API = SEPOLIA_EXPLORER + "/api/v2";
 
 type Address = { hash?: string } | null;
 type TokenBalance = { token?: { address_hash?: string; name?: string; symbol?: string; decimals?: string | number; type?: string }; value?: string };
-type Transaction = { hash?: string; from?: Address; to?: Address; value?: string; timestamp?: string; status?: string };
+type Transaction = {
+  hash?: string; from?: Address; to?: Address; value?: string; timestamp?: string;
+  status?: string; block?: number; gas_used?: string; gas_price?: string;
+  fee?: { value?: string }; method?: string | null;
+};
 type TokenTransfer = {
   transaction_hash?: string;
   from?: Address;
@@ -19,6 +23,8 @@ export type WalletAsset = { symbol: string; name: string; amount: string; contra
 export type WalletActivity = {
   hash: string; title: string; detail: string; amount: string;
   incoming: boolean; timestamp: number; status: "success" | "failed" | "pending";
+  from: string; to: string; symbol: string; rawValue: string; decimals: number;
+  blockNumber?: number; networkFee?: string; method?: string;
 };
 
 async function request<T>(path: string, signal: AbortSignal): Promise<T> {
@@ -86,6 +92,10 @@ export async function loadWalletActivity(address: string, signal: AbortSignal): 
         incoming,
         timestamp: timestamp(tx.timestamp),
         status: tx.status === "error" ? "failed" : tx.status === "pending" ? "pending" : "success",
+        from, to, symbol: "ETH", rawValue: tx.value || "0", decimals: 18,
+        blockNumber: tx.block,
+        networkFee: tx.fee?.value ? amount(tx.fee.value, 18) + " ETH" : undefined,
+        method: tx.method || "Native transfer",
       });
     }
   } else if (!signal.aborted) {
@@ -109,11 +119,36 @@ export async function loadWalletActivity(address: string, signal: AbortSignal): 
         incoming,
         timestamp: timestamp(transfer.timestamp),
         status: "success",
+        from, to, symbol, rawValue: transfer.total?.value || "0",
+        decimals: Number.isFinite(decimals) ? decimals : 18,
+        method: "ERC-20 transfer",
       });
     }
   }
 
   return [...rows.values()].sort((a, b) => b.timestamp - a.timestamp).slice(0, 20);
+}
+
+export type TransactionDetails = {
+  hash: string; from: string; to: string; value: string;
+  fee: string; blockNumber?: number; timestamp: number;
+  status: "success" | "failed" | "pending"; method: string;
+};
+
+export async function loadTransactionDetails(hash: string, signal: AbortSignal): Promise<TransactionDetails> {
+  const tx = await request<Transaction>("/transactions/" + hash, signal);
+  const feeValue = tx.fee?.value;
+  return {
+    hash: tx.hash || hash,
+    from: tx.from?.hash || "",
+    to: tx.to?.hash || "",
+    value: amount(tx.value || "0", 18) + " ETH",
+    fee: feeValue ? amount(feeValue, 18) + " ETH" : "Not reported",
+    blockNumber: tx.block,
+    timestamp: timestamp(tx.timestamp),
+    status: tx.status === "error" ? "failed" : tx.status === "pending" ? "pending" : "success",
+    method: tx.method || "Contract / native transaction",
+  };
 }
 
 export function formatActivityDate(value: number): string {
