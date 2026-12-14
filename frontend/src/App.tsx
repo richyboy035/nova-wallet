@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useAccount, useBalance, useChainId, useConnect, useDisconnect, useSendTransaction, useWaitForTransactionReceipt, useSwitchChain } from "wagmi";
+import { useAccount, useBalance, useChainId, useConnect, useDisconnect, useSendTransaction, useWaitForTransactionReceipt, useSwitchChain, usePublicClient } from "wagmi";
 import { formatEther, isAddress, parseEther } from "viem";
 import { QRCodeSVG } from "qrcode.react";
 import { formatActivityDate, loadTransactionDetails, loadWalletActivity, loadWalletAssets, SEPOLIA_EXPLORER, type TransactionDetails, type WalletActivity, type WalletAsset } from "./lib/explorer";
@@ -34,6 +34,9 @@ function App() {
   const [selectedActivity, setSelectedActivity] = useState<WalletActivity | null>(null);
   const [transactionDetails, setTransactionDetails] = useState<TransactionDetails | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
+  const [sendValidationError, setSendValidationError] = useState("");
+  const [estimatedNetworkFee, setEstimatedNetworkFee] = useState("");
+  const [isReviewingSend, setIsReviewingSend] = useState(false);
   const { address, isConnected } = useAccount();
   const { connectAsync, connectors, isPending: isConnecting } = useConnect();
   const { disconnect } = useDisconnect();
@@ -42,6 +45,7 @@ function App() {
   const { switchChain, isPending: isSwitching } = useSwitchChain();
   const chainId = useChainId();
   const { data: nativeBalance, isLoading: balanceLoading, refetch: refetchBalance } = useBalance({ address, chainId: 11155111 });
+  const publicClient = usePublicClient({ chainId: 11155111 });
   const balanceText = isConnected ? (balanceLoading ? "Loading…" : nativeBalance ? Number(formatEther(nativeBalance.value)).toFixed(5) : "0.00000") : "—";
   const assets = isConnected && chainId === 11155111 ? [
     { symbol: "ETH", name: "Ethereum", amount: balanceText, value: "Native", change: "—", tone: "violet", mark: "Ξ" },
@@ -49,8 +53,8 @@ function App() {
   ] : [];
   const networkText = chainId === 11155111 ? "Sepolia testnet" : isConnected ? "Unsupported network" : "Sepolia testnet";
   const amountIsValid = /^\d+(\.\d{1,18})?$/.test(sendAmount) && Number(sendAmount) > 0;
-  const hasEnoughBalance = Boolean(nativeBalance && amountIsValid && parseEther(sendAmount || "0") <= nativeBalance.value);
-  const canReviewSend = isConnected && chainId === 11155111 && isAddress(recipient) && amountIsValid && hasEnoughBalance;
+  const hasEnoughBalance = Boolean(nativeBalance && amountIsValid && parseEther(sendAmount || "0") < nativeBalance.value);
+  const canReviewSend = isConnected && chainId === 11155111 && isAddress(recipient) && amountIsValid && hasEnoughBalance && !balanceLoading && !isReviewingSend;
 
   useEffect(() => {
     if (!isConnected || !address || chainId !== 11155111) {
@@ -98,12 +102,78 @@ function App() {
     return () => controller.abort();
   }, [selectedActivity]);
 
-  const openSend = () => { setRecipient(""); setSendAmount(""); setReviewing(false); setActionMode("send"); };
+  const openSend = () => {
+    setRecipient(""); setSendAmount(""); setReviewing(false);
+    setSendValidationError(""); setEstimatedNetworkFee(""); setActionMode("send");
+    void refetchBalance();
+  };
   const openReceive = () => setActionMode("receive");
-  const confirmSend = () => {
-    if (!canReviewSend) return;
-    sendTransaction({ to: recipient as `0x${string}`, value: parseEther(sendAmount) });
-    setReviewing(false);
+
+  const reviewSend = async () => {
+    setSendValidationError("");
+    setEstimatedNetworkFee("");
+    if (!isConnected || !address || chainId !== 11155111 || !isAddress(recipient) || !amountIsValid) {
+      setSendValidationError("Check your wallet connection, Sepolia network, recipient address and amount.");
+      return;
+    }
+    if (recipient.toLowerCase() === address.toLowerCase()) {
+      setSendValidationError("This recipient is your own wallet address. Choose a different address to make a transfer.");
+      return;
+    }
+    if (!publicClient) {
+      setSendValidationError("Sepolia network client is unavailable. Check your connection and try again.");
+      return;
+    }
+    setIsReviewingSend(true);
+    try {
+      const fresh = await refetchBalance();
+      const freshBalance = fresh.data?.value;
+      if (freshBalance === undefined) throw new Error("Could not refresh your wallet balance. Try again.");
+      const value = parseEther(sendAmount);
+      if (value >= freshBalance) throw new Error("Insufficient ETH. Your balance must also cover the network fee.");
+      const [gas, fees] = await Promise.all([
+        publicClient.estimateGas({ account: address, to: recipient as `0x${string}`, value }),
+        publicClient.estimateFeesPerGas(),
+      ]);
+      const feePerGas = fees.maxFeePerGas ?? fees.gasPrice;
+      if (!feePerGas) throw new Error("The network did not return a usable gas price. No transaction was sent.");
+      const estimatedFee = gas * feePerGas;
+      setEstimatedNetworkFee(formatEther(estimatedFee) + " ETH");
+      if (value + estimatedFee > freshBalance) {
+        throw new Error("Insufficient balance for this transfer plus the estimated network fee. Reduce the amount.");
+      }
+      setReviewing(true);
+    } catch (error) {
+      setSendValidationError(error instanceof Error ? error.message : "Could not validate this transfer.");
+    } finally {
+      setIsReviewingSend(false);
+    }
+  };
+
+  const confirmSend = async () => {
+    if (!reviewing || !isConnected || !address || chainId !== 11155111 || !publicClient || !isAddress(recipient) || !amountIsValid) return;
+    setSendValidationError("");
+    setIsReviewingSend(true);
+    try {
+      const fresh = await refetchBalance();
+      const freshBalance = fresh.data?.value;
+      if (freshBalance === undefined) throw new Error("Could not refresh your wallet balance. No transaction was sent.");
+      const value = parseEther(sendAmount);
+      const [gas, fees] = await Promise.all([
+        publicClient.estimateGas({ account: address, to: recipient as `0x${string}`, value }),
+        publicClient.estimateFeesPerGas(),
+      ]);
+      const feePerGas = fees.maxFeePerGas ?? fees.gasPrice;
+      if (!feePerGas || value + gas * feePerGas > freshBalance) {
+        throw new Error("Your available balance no longer covers the amount and estimated network fee. No transaction was sent.");
+      }
+      sendTransaction({ to: recipient as `0x${string}`, value });
+      setReviewing(false);
+    } catch (error) {
+      setSendValidationError(error instanceof Error ? error.message : "Transfer validation failed. No transaction was sent.");
+    } finally {
+      setIsReviewingSend(false);
+    }
   };
 
   const connectWallet = async () => {
@@ -169,7 +239,10 @@ function App() {
 
           {selectedActivity && <div className="modal-backdrop" role="presentation" onClick={() => setSelectedActivity(null)}><section className="wallet-modal transaction-modal" role="dialog" aria-modal="true" aria-labelledby="transaction-detail-title" onClick={(event) => event.stopPropagation()}><button className="modal-close" onClick={() => setSelectedActivity(null)} aria-label="Close transaction details"><X size={18}/></button><div className="modal-icon receive"><ArrowDownLeft size={20}/></div><span className="card-label">ON-CHAIN TRANSACTION</span><h2 id="transaction-detail-title">{selectedActivity.title}</h2><p className="modal-copy">{formatActivityDate(selectedActivity.timestamp)} · {selectedActivity.status.toUpperCase()}</p><div className="detail-list"><div className="detail-line"><span>Amount</span><strong>{selectedActivity.amount}</strong></div><div className="detail-line"><span>From</span><code>{selectedActivity.from || "Unavailable"}</code></div><div className="detail-line"><span>To</span><code>{selectedActivity.to || "Contract interaction"}</code></div><div className="detail-line"><span>Network</span><strong>Ethereum Sepolia</strong></div><div className="detail-line"><span>Network fee</span><strong>{detailsLoading ? "Loading…" : transactionDetails?.fee || "Not available"}</strong></div><div className="detail-line"><span>Block</span><strong>{transactionDetails?.blockNumber ?? "—"}</strong></div><div className="detail-line"><span>Method</span><strong>{transactionDetails?.method || selectedActivity.symbol + " transfer"}</strong></div><div className="detail-line"><span>Transaction hash</span><code>{selectedActivity.hash}</code></div></div><a className="modal-primary explorer-primary" href={`${SEPOLIA_EXPLORER}/tx/${selectedActivity.hash}`} target="_blank" rel="noreferrer">View on Sepolia explorer <ExternalLink size={14}/></a></section></div>}
 
-          {actionMode && <div className="modal-backdrop" role="presentation" onClick={() => setActionMode(null)}><section className="wallet-modal" role="dialog" aria-modal="true" aria-labelledby="wallet-modal-title" onClick={(event) => event.stopPropagation()}><button className="modal-close" onClick={() => setActionMode(null)} aria-label="Close dialog"><X size={18}/></button>{actionMode === "receive" ? <><div className="modal-icon receive"><ArrowDownLeft size={20}/></div><span className="card-label">RECEIVE ASSETS</span><h2 id="wallet-modal-title">Your Sepolia address</h2><p className="modal-copy">Share this public address to receive Sepolia test ETH. Only send testnet assets to this address.</p>{isConnected && address ? <><div className="receive-qr"><QRCodeSVG value={address} size={176} bgColor="#ffffff" fgColor="#11111b" level="H" includeMargin/></div><div className="address-box"><code>{address}</code><button onClick={copyAddress} aria-label="Copy wallet address"><Copy size={16}/></button></div><button className="modal-primary" onClick={copyAddress}><Copy size={16}/> Copy address</button><p className="qr-caption">Scan this QR code to copy the public receiving address. Only receive Sepolia assets on this testnet.</p></> : <p className="modal-warning">Connect your wallet first to display your receiving address.</p>}</> : <><div className="modal-icon send"><ArrowUpRight size={20}/></div><span className="card-label">{reviewing ? "TRANSACTION REVIEW" : "SEND TEST ETH"}</span><h2 id="wallet-modal-title">{reviewing ? "Review your transfer" : "Send Sepolia ETH"}</h2>{!isConnected ? <p className="modal-warning">Connect your wallet before preparing a transfer.</p> : chainId !== 11155111 ? <><p className="modal-copy">Switch your connected wallet to Sepolia before sending test ETH.</p><button className="modal-primary" onClick={() => switchChain({ chainId: 11155111 })} disabled={isSwitching}>{isSwitching ? "Switching…" : "Switch to Sepolia"}</button></> : transactionHash ? <><p className="modal-copy">{isConfirming ? "Your transaction was submitted and is waiting for network confirmation." : transactionReceipt?.status === "success" ? "Your transfer has been confirmed on Sepolia." : transactionReceipt?.status === "reverted" ? "The transaction was reverted by the network." : "Transaction submitted to your wallet."}</p><div className="address-box"><code>{transactionHash}</code><button onClick={() => { void navigator.clipboard.writeText(transactionHash); setNotice("Transaction hash copied."); }} aria-label="Copy transaction hash"><Copy size={16}/></button></div><a className="explorer-link" href={`${SEPOLIA_EXPLORER}/tx/${transactionHash}`} target="_blank" rel="noreferrer">View on Sepolia explorer <ExternalLink size={14}/></a></> : reviewing ? <><div className="review-line"><span>Network</span><strong>Sepolia testnet</strong></div><div className="review-line"><span>Recipient</span><code>{recipient.slice(0, 10)}…{recipient.slice(-8)}</code></div><div className="review-line"><span>Amount</span><strong>{sendAmount} ETH</strong></div><p className="modal-warning">Your wallet will display the final network fee and ask you to approve this transaction.</p><button className="modal-primary" onClick={confirmSend} disabled={isSending}>{isSending ? "Waiting for wallet…" : "Confirm in wallet"}</button><button className="modal-secondary" onClick={() => setReviewing(false)}>Back to edit</button></> : <><label className="field-label" htmlFor="recipient">Recipient address</label><input id="recipient" className="wallet-field" value={recipient} onChange={(event) => setRecipient(event.target.value.trim())} placeholder="0x…" autoComplete="off"/><label className="field-label" htmlFor="send-amount">Amount (ETH)</label><input id="send-amount" className="wallet-field" value={sendAmount} onChange={(event) => setSendAmount(event.target.value)} placeholder="0.01" inputMode="decimal"/>{recipient && !isAddress(recipient) && <p className="field-error">Enter a valid Ethereum address.</p>}{sendAmount && !amountIsValid && <p className="field-error">Enter an amount greater than zero with up to 18 decimals.</p>}{amountIsValid && nativeBalance && !hasEnoughBalance && <p className="field-error">Insufficient ETH balance. Available: {formatEther(nativeBalance.value)} ETH. This does not include the network fee.</p>}<p className="available-balance">Available balance: {balanceLoading ? "Loading…" : nativeBalance ? formatEther(nativeBalance.value) + " ETH" : "0 ETH"}</p>{sendError && <p className="field-error">{sendError.message.split("\\n")[0]}</p>}<p className="modal-copy">This sends native test ETH only. Your connected wallet controls signing and fees.</p><button className="modal-primary" onClick={() => setReviewing(true)} disabled={!canReviewSend}>Review transfer</button></>}</>}</section></div>}
+          {actionMode && <div className="modal-backdrop" role="presentation" onClick={() => setActionMode(null)}><section className="wallet-modal" role="dialog" aria-modal="true" aria-labelledby="wallet-modal-title" onClick={(event) => event.stopPropagation()}><button className="modal-close" onClick={() => setActionMode(null)} aria-label="Close dialog"><X size={18}/></button>{actionMode === "receive" ? <><div className="modal-icon receive"><ArrowDownLeft size={20}/></div><span className="card-label">RECEIVE ASSETS</span><h2 id="wallet-modal-title">Your Sepolia address</h2><p className="modal-copy">Share this public address to receive Sepolia test ETH. Only send testnet assets to this address.</p>{isConnected && address ? <><div className="receive-qr" aria-label="QR code for the connected wallet address"><QRCodeSVG value={address} size={176} bgColor="#ffffff" fgColor="#11111b" level="H" includeMargin/></div><p className="qr-address-label">Scan to receive on Ethereum Sepolia</p><div className="address-box"><code>{address}</code><button onClick={copyAddress} aria-label="Copy wallet address"><Copy size={16}/></button></div><button className="modal-primary" onClick={copyAddress}><Copy size={16}/> Copy address</button><p className="qr-caption">Scan this QR code to copy the public receiving address. Only receive Sepolia assets on this testnet.</p></> : <p className="modal-warning">Connect your wallet first to display your receiving address.</p>}</> : <><div className="modal-icon send"><ArrowUpRight size={20}/></div><span className="card-label">{reviewing ? "TRANSACTION REVIEW" : "SEND TEST ETH"}</span><h2 id="wallet-modal-title">{reviewing ? "Review your transfer" : "Send Sepolia ETH"}</h2>{!isConnected ? <p className="modal-warning">Connect your wallet before preparing a transfer.</p> : chainId !== 11155111 ? <><p className="modal-copy">Switch your connected wallet to Sepolia before sending test ETH.</p><button className="modal-primary" onClick={() => switchChain({ chainId: 11155111 })} disabled={isSwitching}>{isSwitching ? "Switching…" : "Switch to Sepolia"}</button></> : transactionHash ? <><p className="modal-copy">{isConfirming ? "Your transaction was submitted and is waiting for network confirmation." : transactionReceipt?.status === "success" ? "Your transfer has been confirmed on Sepolia." : transactionReceipt?.status === "reverted" ? "The transaction was reverted by the network." : "Transaction submitted to your wallet."}</p><div className="address-box"><code>{transactionHash}</code><button onClick={() => { void navigator.clipboard.writeText(transactionHash); setNotice("Transaction hash copied."); }} aria-label="Copy transaction hash"><Copy size={16}/></button></div><a className="explorer-link" href={`${SEPOLIA_EXPLORER}/tx/${transactionHash}`} target="_blank" rel="noreferrer">View on Sepolia explorer <ExternalLink size={14}/></a></> : reviewing ? <><div className="review-line"><span>Network</span><strong>Sepolia testnet</strong></div><div className="review-line"><span>Recipient</span><code>{recipient.slice(0, 10)}…{recipient.slice(-8)}</code></div><div className="review-line"><span>Amount</span><strong>{sendAmount} ETH</strong></div><div className="review-line"><span>Estimated network fee</span><strong>{estimatedNetworkFee || "Not available"}</strong></div><p className="modal-warning">Your wallet will display the final network fee and ask you to approve this transaction.</p>{sendValidationError && <p className="field-error validation-alert" role="alert">{sendValidationError}</p>}<button className="modal-primary" onClick={confirmSend} disabled={isSending || isReviewingSend}>{isReviewingSend ? "Rechecking balance and fee…" : isSending ? "Waiting for wallet…" : "Confirm in wallet"}</button><button className="modal-secondary" onClick={() => setReviewing(false)}>Back to edit</button></> : <><label className="field-label" htmlFor="recipient">Recipient address</label><input id="recipient" className="wallet-field" value={recipient} onChange={(event) => { setRecipient(event.target.value.trim()); setSendValidationError(""); }} placeholder="0x…" autoComplete="off"/><label className="field-label" htmlFor="send-amount">Amount (ETH)</label><input id="send-amount" className="wallet-field" value={sendAmount} onChange={(event) => { setSendAmount(event.target.value); setSendValidationError(""); }} placeholder="0.01" inputMode="decimal"/>{recipient && !isAddress(recipient) && <p className="field-error">Enter a valid Ethereum address.</p>}{sendAmount && !amountIsValid && <p className="field-error">Enter an amount greater than zero with up to 18 decimals.</p>}{amountIsValid && nativeBalance && !hasEnoughBalance && <p className="field-error">Insufficient ETH balance. Available: {formatEther(nativeBalance.value)} ETH, before network fees.</p>}
+                  {recipient && address && recipient.toLowerCase() === address.toLowerCase() && <p className="field-error">This is your own wallet address. Enter a different recipient.</p>}
+                  <p className="available-balance">Available balance: {balanceLoading ? "Loading…" : nativeBalance ? formatEther(nativeBalance.value) + " ETH" : "Balance unavailable"}</p>
+                  {sendValidationError && <p className="field-error validation-alert" role="alert">{sendValidationError}</p>}{sendError && <p className="field-error">{sendError.message.split("\\n")[0]}</p>}<p className="modal-copy">This sends native test ETH only. Your connected wallet controls signing and fees.</p><button className="modal-primary" onClick={reviewSend} disabled={!canReviewSend || isReviewingSend}>{isReviewingSend ? "Checking balance and gas…" : "Review transfer"}</button></>}</>}</section></div>}
 
           {activeNav === "Overview" && <section className="overview-grid">
             <div className="balance-card">
