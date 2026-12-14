@@ -250,7 +250,7 @@ function App() {
                 <h3>{authMode === "signup" ? "Connect an existing wallet" : "Sign in with your wallet"}</h3>
                 <p className="auth-wallet-copy">Your wallet provider handles approval and keeps your private keys on your device. NovaWallet never asks for your recovery phrase.</p>
                 <button className="auth-connect-button" onClick={() => void connectWallet()} disabled={isConnecting}>
-                  <span className="metamask-mark">M</span>{isConnecting ? "Waiting for wallet…" : "Continue with browser wallet"}<ArrowUpRight size={17}/>
+                  <Wallet size={18}/>{isConnecting ? "Waiting for wallet…" : "Continue with browser wallet"}<ArrowUpRight size={17}/>
                 </button>
                 <div className="auth-divider"><span>SECURE WALLET ACCESS</span></div>
                 <div className="auth-security-note"><ShieldCheck size={17}/><span><strong>You stay in control</strong>Transactions are reviewed and approved in your connected wallet.</span></div>
