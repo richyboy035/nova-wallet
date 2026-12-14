@@ -1,4 +1,6 @@
-import { useMemo, useState, type ComponentType } from "react";
+import { useState, type ComponentType } from "react";
+import { useAccount, useBalance, useChainId, useConnect, useDisconnect } from "wagmi";
+import { formatEther } from "viem";
 import {
   ArrowDownLeft, ArrowUpRight, Bell, ChevronDown, CircleHelp, Copy,
   CreditCard, ExternalLink, Eye, EyeOff, LayoutDashboard, LogOut,
@@ -22,13 +24,20 @@ function App() {
   const [balanceVisible, setBalanceVisible] = useState(true);
   const [activeNav, setActiveNav] = useState("Overview");
   const [menuOpen, setMenuOpen] = useState(false);
-  const [notice, setNotice] = useState("Demo preview · Connect a wallet to see live blockchain data");
-  const total = useMemo(() => "$4,849.05", []);
+  const [notice, setNotice] = useState("Demo preview · Connect your wallet to read live Sepolia balance data");
+  const { address, isConnected } = useAccount();
+  const { connect, connectors, isPending: isConnecting } = useConnect();
+  const { disconnect } = useDisconnect();
+  const chainId = useChainId();
+  const { data: nativeBalance, isLoading: balanceLoading } = useBalance({ address });
+  const balanceText = isConnected ? (balanceLoading ? "Loading…" : nativeBalance ? Number(formatEther(nativeBalance.value)).toFixed(5) : "0.00000") : "$4,849.05";
+  const networkText = chainId === 11155111 ? "Sepolia testnet" : isConnected ? "Unsupported network" : "Sepolia testnet · demo";
 
   const copyAddress = async () => {
+    if (!address) return;
     try {
-      await navigator.clipboard.writeText("0x71C7...9A42");
-      setNotice("Demo address copied. Connect a wallet to copy your real address.");
+      await navigator.clipboard.writeText(address);
+      setNotice("Wallet address copied to clipboard.");
     } catch {
       setNotice("Clipboard unavailable in this browser.");
     }
@@ -61,17 +70,17 @@ function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setMenuOpen(true)} aria-label="Open menu"><Menu size={20}/></button><div className="breadcrumb">Workspace <span>/</span> <strong>{activeNav}</strong></div></div>
-          <div className="topbar-actions"><div className="network-pill"><span className="network-dot"/><span>Sepolia testnet</span><ChevronDown size={14}/></div><button className="icon-button notification" aria-label="Notifications" onClick={() => setNotice("You're all caught up.")}><Bell size={18}/><i/></button><button className="connect-button" onClick={() => setNotice("Wallet connection is coming in the next milestone. No wallet is connected in this demo.")}><Wallet size={16}/> Connect wallet</button></div>
+          <div className="topbar-actions"><div className="network-pill"><span className="network-dot"/><span>{networkText}</span><ChevronDown size={14}/></div><button className="icon-button notification" aria-label="Notifications" onClick={() => setNotice("You're all caught up.")}><Bell size={18}/><i/></button><button className="connect-button" onClick={() => isConnected ? disconnect() : connectors[0] && connect({ connector: connectors[0] })} disabled={isConnecting}><Wallet size={16}/> {isConnecting ? "Connecting…" : isConnected && address ? `${address.slice(0, 6)}…${address.slice(-4)}` : "Connect wallet"}</button></div>
         </header>
 
         <div className="content-wrap">
           <div className="welcome-row"><div><div className="eyebrow"><Sparkles size={13}/> YOUR WEB3, IN FOCUS</div><h1>Good afternoon, Richard <span>✦</span></h1><p className="subheading">Here's what's happening with your portfolio today.</p></div><button className="date-button">December 14, 2026 <ChevronDown size={14}/></button></div>
-          <div className="demo-banner"><span className="demo-pulse"/><span>{notice}</span><button onClick={() => setNotice("Demo preview · Connect a wallet to see live blockchain data")} aria-label="Dismiss notice"><X size={14}/></button></div>
+          <div className="demo-banner"><span className="demo-pulse"/><span>{isConnected ? `Connected wallet · ${address?.slice(0, 6)}…${address?.slice(-4)} · Live native balance; token and activity rows below are sample data.` : notice}</span><button onClick={() => setNotice("Demo preview · Connect your wallet to read live Sepolia balance data")} aria-label="Dismiss notice"><X size={14}/></button></div>
 
           <section className="overview-grid">
             <div className="balance-card">
               <div className="balance-card-top"><span className="card-label">TOTAL PORTFOLIO VALUE <span className="info-dot">i</span></span><button className="visibility-button" onClick={() => setBalanceVisible(!balanceVisible)} aria-label="Toggle balance visibility">{balanceVisible ? <Eye size={17}/> : <EyeOff size={17}/>}</button></div>
-              <div className="balance-value">{balanceVisible ? total : "••••••••" }<span>USD</span></div>
+              <div className="balance-value">{balanceVisible ? balanceText : "••••••••" }<span>{isConnected ? "ETH" : "USD · SAMPLE"}</span></div>
               <div className="balance-change"><span className="change-positive">↗ 3.42%</span><span>+$160.24 this week</span></div>
               <div className="chart-wrap"><div className="chart-grid"><i/><i/><i/></div><svg viewBox="0 0 720 130" preserveAspectRatio="none" role="img" aria-label="Illustrative portfolio trend chart"><defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#9b82ff" stopOpacity=".28"/><stop offset="100%" stopColor="#9b82ff" stopOpacity="0"/></linearGradient></defs><path d="M0 100 C35 96 42 80 75 86 S125 75 150 83 S195 56 225 68 S270 49 300 62 S340 36 370 50 S415 40 445 54 S485 25 520 39 S555 22 585 34 S630 13 660 25 S690 11 720 8 L720 130 L0 130Z" fill="url(#chartFill)"/><path d="M0 100 C35 96 42 80 75 86 S125 75 150 83 S195 56 225 68 S270 49 300 62 S340 36 370 50 S415 40 445 54 S485 25 520 39 S555 22 585 34 S630 13 660 25 S690 11 720 8" fill="none" stroke="#a58cff" strokeWidth="2.5" vectorEffect="non-scaling-stroke"/></svg></div>
               <div className="chart-labels"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
